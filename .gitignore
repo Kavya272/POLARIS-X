@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+.env
+
+# Machine learning
+*.pkl
+*.joblib
+*.h5
+*.pt
+
+# Data and generated output
+backend/data/raw/*
+backend/data/processed/*
+backend/logs/*
+research/results/*
+
+# React / Node
+node_modules/
+dist/
+build/
+
+# IDE
+.vscode/
+.idea/
+
+# Operating system
+.DS_Store
+Thumbs.db
+
+# Keep empty directories in Git
+!**/.gitkeep
