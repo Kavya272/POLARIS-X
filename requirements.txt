@@ -1,0 +1,26 @@
+# Data processing
+numpy
+pandas
+
+# Machine Learning
+scikit-learn
+xgboost
+joblib
+
+# Backend
+fastapi
+uvicorn[standard]
+pydantic
+python-dotenv
+
+# Database
+sqlalchemy
+pymysql
+
+# Data visualisation
+matplotlib
+plotly
+
+# Testing
+pytest
+httpx

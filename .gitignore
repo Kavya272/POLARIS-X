@@ -32,3 +32,5 @@ Thumbs.db
 
 # Keep empty directories in Git
 !**/.gitkeep
+
+.venv*/
