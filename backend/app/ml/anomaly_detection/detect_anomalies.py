@@ -1,151 +1,79 @@
 
 import pandas as pd
 import joblib
-
 from pathlib import Path
 from sklearn.ensemble import IsolationForest
-from sklearn.metrics import (
-    precision_score,
-    recall_score,
-    f1_score,
-    classification_report
+from sklearn.metrics import classification_report, confusion_matrix
+
+# Project paths
+DATA_PATH = Path("backend/data/processed/cleaned_energy_data.csv")
+MODEL_DIR = Path("backend/models")
+OUTPUT_DIR = Path("backend/data/processed")
+
+MODEL_DIR.mkdir(parents=True, exist_ok=True)
+OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+
+# Load preprocessed energy data
+df = pd.read_csv(DATA_PATH)
+
+features = [
+    "temperature",
+    "occupancy",
+    "hour",
+    "heating_kwh",
+    "lighting_kwh",
+    "lab_kwh",
+    "communication_kwh",
+    "total_energy_kwh"
+]
+
+# Check required columns
+missing = [col for col in features if col not in df.columns]
+if missing:
+    raise ValueError(f"Missing columns in dataset: {missing}")
+
+X = df[features].fillna(df[features].median())
+
+# Train using the first 80% of chronological records
+split_index = int(len(df) * 0.8)
+X_train = X.iloc[:split_index]
+X_test = X.iloc[split_index:]
+
+model = IsolationForest(
+    contamination=0.01,
+    random_state=42
 )
 
+model.fit(X_train)
 
-def detect_anomalies():
+# Predict anomalies in the test data
+predictions = model.predict(X_test)
 
-    # Locate project directory
-    project_root = Path(__file__).resolve().parents[4]
+# Isolation Forest: -1 = anomaly, 1 = normal
+results = df.iloc[split_index:].copy()
+results["anomaly_prediction"] = (predictions == -1).astype(int)
 
-    data_path = (
-        project_root / "backend" / "data" / "processed"
-        / "cleaned_energy_data.csv"
-    )
+# Save model and results
+joblib.dump(model, MODEL_DIR / "isolation_forest.pkl")
+results.to_csv(OUTPUT_DIR / "anomaly_detection_results.csv", index=False)
 
-    model_path = (
-        project_root / "backend" / "models"
-        / "isolation_forest.pkl"
-    )
+print("ISOLATION FOREST ANOMALY DETECTION")
+print("Training records:", len(X_train))
+print("Testing records:", len(X_test))
+print("Detected anomalies:", int(results["anomaly_prediction"].sum()))
 
-    results_path = (
-        project_root / "backend" / "data" / "processed"
-        / "anomaly_detection_results.csv"
-    )
-
-    # Load processed dataset
-    df = pd.read_csv(data_path)
-    df["timestamp"] = pd.to_datetime(df["timestamp"])
-
-    # Features used for anomaly detection
-    features = [
-        "temperature",
-        "occupancy",
-        "hour",
-        "heating_kwh",
-        "lighting_kwh",
-        "lab_kwh",
-        "communication_kwh",
-        "total_energy_kwh"
-    ]
-
-    X = df[features]
-
-    # Keep actual synthetic labels only for evaluation
-    actual_labels = df["anomaly_flag"]
-
-    # Chronological training and testing split
-    split_index = int(len(df) * 0.8)
-
-    X_train = X.iloc[:split_index]
-    X_test = X.iloc[split_index:]
-    y_test = actual_labels.iloc[split_index:]
-
-    print("Training records:", len(X_train))
-    print("Testing records:", len(X_test))
-
-    # Build Isolation Forest model
-    model = IsolationForest(
-        n_estimators=100,
-        contamination=0.01,
-        random_state=42
-    )
-
-    # Train without using anomaly labels
-    model.fit(X_train)
-
-    # Predict test records
-    # Isolation Forest: -1 = anomaly, 1 = normal
-    test_predictions = model.predict(X_test)
-
-    predicted_labels = (test_predictions == -1).astype(int)
-
-    # Evaluate against synthetic test labels
-    precision = precision_score(
-        y_test, predicted_labels, zero_division=0
-    )
-
-    recall = recall_score(
-        y_test, predicted_labels, zero_division=0
-    )
-
-    f1 = f1_score(
-        y_test, predicted_labels, zero_division=0
-    )
-
-    print("\nIsolation Forest Evaluation")
-    print("----------------------------")
-    print(f"Precision: {precision:.3f}")
-    print(f"Recall:    {recall:.3f}")
-    print(f"F1 Score:  {f1:.3f}")
-
-    print("\nClassification Report:")
+# Evaluate only when synthetic reference labels are available
+if "anomaly_flag" in results.columns:
+    print("\nEvaluation against synthetic anomaly labels:")
+    print(confusion_matrix(
+        results["anomaly_flag"],
+        results["anomaly_prediction"]
+    ))
     print(classification_report(
-        y_test,
-        predicted_labels,
+        results["anomaly_flag"],
+        results["anomaly_prediction"],
         zero_division=0
     ))
 
-    # Detect unusual records across the full dataset
-    all_predictions = model.predict(X)
-    all_scores = model.decision_function(X)
-
-    results = df.copy()
-    results["anomaly_prediction"] = (
-        all_predictions == -1
-    ).astype(int)
-
-    results["anomaly_score"] = all_scores
-
-    results["status"] = results["anomaly_prediction"].map({
-        0: "Normal",
-        1: "Anomaly"
-    })
-
-    # Save detection results
-    results_path.parent.mkdir(parents=True, exist_ok=True)
-    results.to_csv(results_path, index=False)
-
-    # Save trained model
-    model_path.parent.mkdir(parents=True, exist_ok=True)
-
-    joblib.dump(
-        {"model": model, "features": features},
-        model_path
-    )
-
-    print("\nAnomaly Detection Summary")
-    print("--------------------------")
-    print("Total records:", len(results))
-    print(
-        "Detected anomalies:",
-        int(results["anomaly_prediction"].sum())
-    )
-    print(
-        "Results saved at:",
-        results_path
-    )
-    print("Model saved at:", model_path)
-
-
-if __name__ == "__main__":
-    detect_anomalies()
+print("\nModel saved: backend/models/isolation_forest.pkl")
+print("Results saved: backend/data/processed/anomaly_detection_results.csv")
